@@ -1,4 +1,5 @@
 import {
+  ActReference,
   BatchId,
   Bee,
   Bytes,
@@ -98,16 +99,16 @@ describe('FileManager initialization', () => {
     expect(fileManager.sharedWithMe).toEqual([]);
 
     const { payload } = await getFeedData(bee, FILEMANAGER_STATE_TOPIC, signer.publicKey().address(), 0n);
-    const feedTopicState = payload.toJSON() as StateTopicInfo;
+    const feedTopicState = payload.parsePayloadAsJson() as StateTopicInfo;
     assertStateTopicInfo(feedTopicState);
-    const topicHex = await bee.data.download(new Reference(feedTopicState.topicReference), {
+    const topicHex = await bee.data.download(new ActReference(feedTopicState.topicReference), {
       actHistoryAddress: new Reference(feedTopicState.historyAddress),
       actPublisher,
     });
     expect(topicHex).not.toEqual(SWARM_ZERO_ADDRESS);
 
     await fileManager.initialize();
-    const reinitTopicHex = await bee.data.download(new Reference(feedTopicState.topicReference), {
+    const reinitTopicHex = await bee.data.download(new ActReference(feedTopicState.topicReference), {
       actHistoryAddress: new Reference(feedTopicState.historyAddress),
       actPublisher,
     });
@@ -118,10 +119,10 @@ describe('FileManager initialization', () => {
     const otherBee = new Bee(OTHER_BEE_URL, { signer: OTHER_MOCK_SIGNER });
 
     const { payload } = await getFeedData(bee, FILEMANAGER_STATE_TOPIC, signer.publicKey().address(), 0n);
-    const feedTopicState = payload.toJSON() as StateTopicInfo;
+    const feedTopicState = payload.parsePayloadAsJson() as StateTopicInfo;
 
     try {
-      await bee.data.download(new Reference(feedTopicState.topicReference), {
+      await bee.data.download(new ActReference(feedTopicState.topicReference), {
         actHistoryAddress: new Reference(feedTopicState.historyAddress),
         actPublisher: OTHER_MOCK_SIGNER.publicKey(),
       });
@@ -131,7 +132,7 @@ describe('FileManager initialization', () => {
     }
 
     try {
-      await otherBee.data.download(new Reference(feedTopicState.topicReference), {
+      await otherBee.data.download(new ActReference(feedTopicState.topicReference), {
         actHistoryAddress: new Reference(feedTopicState.historyAddress),
         actPublisher,
       });

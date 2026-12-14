@@ -1,4 +1,5 @@
 import {
+  ActReference,
   BatchId,
   Bee,
   BeeRequestOptions,
@@ -70,7 +71,7 @@ export async function buyStamp(
 
 export async function getWrappedData(
   bee: Bee,
-  ref: string | Reference,
+  ref: string | Reference | ActReference,
   actPublisher: string | PublicKey,
   actHistoryAddress: string | Reference,
   options?: DownloadOptions,
@@ -82,7 +83,7 @@ export async function getWrappedData(
       { ...options, actPublisher, actHistoryAddress },
       requestOptions,
     );
-    const wrappedResult = rawData.toJSON() as WrappedUploadResult;
+    const wrappedResult = rawData.parsePayloadAsJson() as WrappedUploadResult;
     assertWrappedUploadResult(wrappedResult);
     return wrappedResult;
   } catch (error) {

@@ -51,7 +51,7 @@ function prepareRequestHeaders(nullableOptions?: unknown): Record<string, string
   }
 
   if (options.timeoutMs) {
-    headers['swarm-chunk-retrieval-timeout'] = String(options.timeoutMs);
+    headers['swarm-chunk-retrieval-timeout'] = `${options.timeoutMs}ms`;
   }
 
   return headers;

@@ -1,4 +1,12 @@
-import { BatchId, Bee, BeeRequestOptions, RedundantUploadOptions, UploadResult } from '@ethersphere/bee-js';
+import {
+  ActReference,
+  BatchId,
+  Bee,
+  BeeRequestOptions,
+  RedundantUploadOptions,
+  Reference,
+  UploadResult,
+} from '@ethersphere/bee-js';
 
 import { BrowserUploadOptions, DriveInfo } from '../types';
 import { ReferenceWithHistory, WrappedUploadResult } from '../types/utils';
@@ -9,7 +17,7 @@ export async function uploadBrowser(
   browserOptions: BrowserUploadOptions,
   uploadOptions?: RedundantUploadOptions,
   requestOptions?: BeeRequestOptions,
-): Promise<UploadResult> {
+): Promise<UploadResult<ActReference>> {
   const streamFilesOpts = uploadOptions ? { ...uploadOptions, act: false, actHistoryAddress: undefined } : undefined;
 
   const uploadFilesRes = await bee.collection.stream(
@@ -19,7 +27,7 @@ export async function uploadBrowser(
     streamFilesOpts,
     requestOptions,
   );
-  let uploadPreviewRes: UploadResult | undefined;
+  let uploadPreviewRes: UploadResult<Reference | ActReference> | undefined;
   if (browserOptions.preview) {
     uploadPreviewRes = await bee.collection.stream(
       batchId,

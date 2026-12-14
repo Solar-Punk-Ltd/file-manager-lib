@@ -59,7 +59,7 @@ describe('FileManager', () => {
       feedIndexNext: FEED_INDEX_ZERO,
       payload: {
         toUint8Array: () => SWARM_ZERO_ADDRESS.toUint8Array(),
-        toJSON: () => ({
+        parsePayloadAsJson: () => ({
           topicReference: SWARM_ZERO_ADDRESS.toString(),
           historyAddress: SWARM_ZERO_ADDRESS.toString(),
           index: FEED_INDEX_ZERO.toString(),
