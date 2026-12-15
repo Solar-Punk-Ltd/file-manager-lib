@@ -1,4 +1,4 @@
-import { Bytes, FeedIndex, Reference, Topic } from '@ethersphere/bee-js';
+import { ActReference, Bytes, FeedIndex, Reference, Topic } from '@ethersphere/bee-js';
 
 import { FileInfo } from './info';
 
@@ -30,13 +30,13 @@ export interface NodeUploadOptions {
 }
 
 export interface ReferenceWithHistory {
-  reference: string | Reference;
+  reference: string | Reference | ActReference;
   historyRef: string | Reference;
 }
 
 export interface WrappedFileInfoFeed {
   topic: string | Topic;
-  eGranteeRef?: string | Reference;
+  eGranteeRef?: string | Reference | ActReference;
 }
 
 interface FeedUpdateHeaders {

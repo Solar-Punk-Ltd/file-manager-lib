@@ -1,4 +1,5 @@
 import {
+  ActReference,
   BatchId,
   Bee,
   Bytes,
@@ -59,7 +60,7 @@ describe('FileManager', () => {
       feedIndexNext: FEED_INDEX_ZERO,
       payload: {
         toUint8Array: () => SWARM_ZERO_ADDRESS.toUint8Array(),
-        toJSON: () => ({
+        parsePayloadAsJson: () => ({
           topicReference: SWARM_ZERO_ADDRESS.toString(),
           historyAddress: SWARM_ZERO_ADDRESS.toString(),
           index: FEED_INDEX_ZERO.toString(),
@@ -148,6 +149,103 @@ describe('FileManager', () => {
       fm.initialize();
 
       expect(logSpy).toHaveBeenCalledWith('FileManager is being initialized');
+    });
+  });
+
+  describe('state restoration', () => {
+    const historyAddress = 'dd'.repeat(32);
+    const stateFeedTopic = new Topic('ab'.repeat(32));
+    const driveListRef = 'ee'.repeat(32);
+    // 64-byte encrypted body + 16-byte nonce + version byte (nonce length * version 1)
+    const actRef81 = 'cc'.repeat(80) + '10';
+    const legacyRef64 = 'bb'.repeat(64);
+
+    function mockStoredState(topicReference: string): void {
+      (getFeedData as jest.Mock)
+        .mockResolvedValueOnce({
+          feedIndex: FEED_INDEX_ZERO,
+          feedIndexNext: FEED_INDEX_ZERO.next(),
+          payload: Bytes.fromUtf8(
+            JSON.stringify({ topicReference, historyAddress, index: FEED_INDEX_ZERO.toString() }),
+          ),
+        })
+        .mockResolvedValueOnce({
+          feedIndex: FEED_INDEX_ZERO,
+          feedIndexNext: FEED_INDEX_ZERO.next(),
+          payload: Bytes.fromUtf8(JSON.stringify({ reference: driveListRef, historyRef: historyAddress })),
+        });
+    }
+
+    function mockDownloads(): jest.SpyInstance {
+      return jest
+        .spyOn(Object.getPrototypeOf(new Bee(BEE_URL).data), 'download')
+        .mockResolvedValueOnce(new Bytes(stateFeedTopic.toUint8Array()))
+        .mockResolvedValueOnce(Bytes.fromUtf8(JSON.stringify([])));
+    }
+
+    async function initFreshInstance(): Promise<{ fm: FileManagerBase; initialized: jest.Mock; invalid: jest.Mock }> {
+      const emitter = new EventEmitterBase();
+      const initialized = jest.fn();
+      const invalid = jest.fn();
+      emitter.on(FileManagerEvents.INITIALIZED, initialized);
+      emitter.on(FileManagerEvents.STATE_INVALID, invalid);
+
+      const fm = new FileManagerBase(new Bee(BEE_URL, { signer: DEFAULT_MOCK_SIGNER }), emitter);
+      await fm.initialize();
+
+      return { fm, initialized, invalid };
+    }
+
+    it.each([
+      ['81-byte ACT reference', actRef81, 81],
+      ['legacy 64-byte reference', legacyRef64, 64],
+    ])('should restore saved state from a %s', async (_, topicReference, length) => {
+      mockStoredState(topicReference);
+      const downloadSpy = mockDownloads();
+
+      const { initialized, invalid } = await initFreshInstance();
+
+      expect(initialized).toHaveBeenCalledWith(true);
+      expect(invalid).not.toHaveBeenCalled();
+
+      const [stateRef, stateOptions] = downloadSpy.mock.calls[0];
+      expect(stateRef).toBeInstanceOf(ActReference);
+      expect(stateRef).toHaveLength(length);
+      expect(stateRef.toHex()).toBe(topicReference);
+      expect(stateOptions.actHistoryAddress.toHex()).toBe(historyAddress);
+
+      // the restored topic is used to read the drive list feed
+      expect((getFeedData as jest.Mock).mock.calls[1][1].toHex()).toBe(stateFeedTopic.toHex());
+      expect(downloadSpy.mock.calls[1][0]).toBe(driveListRef);
+    });
+
+    it('should emit STATE_INVALID and skip the download for a malformed topic reference', async () => {
+      mockStoredState('ff'.repeat(40));
+      const downloadSpy = mockDownloads();
+      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+      const { fm, initialized, invalid } = await initFreshInstance();
+
+      expect(invalid).toHaveBeenCalledWith(true);
+      expect(initialized).toHaveBeenCalledWith(true);
+      expect(downloadSpy).not.toHaveBeenCalled();
+      expect(fm.driveList).toEqual([]);
+      expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Failed to fetch admin state'));
+    });
+
+    it('should emit STATE_INVALID when the saved state cannot be decrypted', async () => {
+      mockStoredState(actRef81);
+      jest
+        .spyOn(Object.getPrototypeOf(new Bee(BEE_URL).data), 'download')
+        .mockRejectedValueOnce(new Error('act decryption failed'));
+      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+      const { fm, initialized, invalid } = await initFreshInstance();
+
+      expect(invalid).toHaveBeenCalledWith(true);
+      expect(initialized).toHaveBeenCalledWith(true);
+      expect(fm.driveList).toEqual([]);
+      expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Failed to decrypt admin state'));
     });
   });
 

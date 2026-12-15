@@ -1,4 +1,5 @@
 import {
+  ActReference,
   BatchId,
   Bee,
   BeeRequestOptions,
@@ -145,7 +146,7 @@ export class FileManagerBase implements FileManager {
 
     let stateTopicInfo: StateTopicInfo;
     try {
-      stateTopicInfo = payload.toJSON() as StateTopicInfo;
+      stateTopicInfo = payload.parsePayloadAsJson() as StateTopicInfo;
       assertStateTopicInfo(stateTopicInfo);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (error: any) {
@@ -154,7 +155,7 @@ export class FileManagerBase implements FileManager {
       return false;
     }
 
-    const stateTopicRef = new Reference(stateTopicInfo.topicReference);
+    const stateTopicRef = new ActReference(stateTopicInfo.topicReference);
     const topicHistoryRef = new Reference(stateTopicInfo.historyAddress);
 
     let topicBytes: Bytes;
@@ -235,13 +236,13 @@ export class FileManagerBase implements FileManager {
     }
 
     this.driveListNextIndex = feedIndexNext.toBigInt();
-    const refWithHistory = payload.toJSON() as ReferenceWithHistory;
+    const refWithHistory = payload.parsePayloadAsJson() as ReferenceWithHistory;
 
     const driveListRawData = await this.bee.data.download(refWithHistory.reference, {
       actHistoryAddress: refWithHistory.historyRef,
       actPublisher: this.publisher,
     });
-    const driveListData = driveListRawData.toJSON() as DriveInfo[];
+    const driveListData = driveListRawData.parsePayloadAsJson() as DriveInfo[];
 
     for (const item of driveListData) {
       try {
@@ -315,13 +316,13 @@ export class FileManagerBase implements FileManager {
             try {
               const feedData = await getFeedData(this.bee, new Topic(feed.topic), this.signerAddress);
 
-              const fileInfoFeedData = feedData.payload.toJSON() as ReferenceWithHistory;
+              const fileInfoFeedData = feedData.payload.parsePayloadAsJson() as ReferenceWithHistory;
               const rawData = await this.bee.data.download(fileInfoFeedData.reference.toString(), {
                 actHistoryAddress: fileInfoFeedData.historyRef,
                 actPublisher: tmpPublisher,
               });
 
-              const unwrappedFileInfoData = rawData.toJSON() as FileInfo;
+              const unwrappedFileInfoData = rawData.parsePayloadAsJson() as FileInfo;
               assertFileInfo(unwrappedFileInfoData);
 
               return unwrappedFileInfoData;
@@ -661,14 +662,14 @@ export class FileManagerBase implements FileManager {
       throw new FileInfoError(`File info not found for topic: ${fi.topic}`);
     }
 
-    const data = feeData.payload.toJSON() as ReferenceWithHistory;
+    const data = feeData.payload.parsePayloadAsJson() as ReferenceWithHistory;
 
     const fileBytes = await this.bee.data.download(data.reference.toString(), {
       actHistoryAddress: data.historyRef.toString(),
       actPublisher: fi.actPublisher,
     });
 
-    const fileInfo = fileBytes.toJSON() as FileInfo;
+    const fileInfo = fileBytes.parsePayloadAsJson() as FileInfo;
     assertFileInfo(fileInfo);
 
     return fileInfo;

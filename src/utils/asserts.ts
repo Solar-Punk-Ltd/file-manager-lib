@@ -1,4 +1,13 @@
-import { BatchId, EthAddress, FeedIndex, Identifier, PublicKey, Reference, Topic } from '@ethersphere/bee-js';
+import {
+  ActReference,
+  BatchId,
+  EthAddress,
+  FeedIndex,
+  Identifier,
+  PublicKey,
+  Reference,
+  Topic,
+} from '@ethersphere/bee-js';
 import { Types } from 'cafe-utility';
 
 import { DriveInfo, FileInfo, ShareItem } from '../types';
@@ -15,7 +24,8 @@ export function assertFileInfo(value: unknown): asserts value is FileInfo {
 
   const fi = value as unknown as FileInfo;
 
-  new Reference(fi.file.reference);
+  // ACT uploads return 81-byte references since Bee 2.8.4; ActReference also accepts legacy 32/64-byte ones
+  new ActReference(fi.file.reference);
   new Reference(fi.batchId);
   new Reference(fi.file.historyRef);
   new EthAddress(fi.owner);
@@ -35,7 +45,7 @@ export function assertFileInfo(value: unknown): asserts value is FileInfo {
   }
 
   if (fi.preview !== undefined) {
-    new Reference(fi.preview.reference);
+    new ActReference(fi.preview.reference);
     new Reference(fi.preview.historyRef);
   }
 
@@ -80,7 +90,7 @@ export function assertWrappedFileInfoFeed(value: unknown): asserts value is Wrap
   new Topic(wmf.topic);
 
   if (wmf.eGranteeRef !== undefined) {
-    new Reference(wmf.eGranteeRef);
+    new ActReference(wmf.eGranteeRef);
   }
 }
 
@@ -139,7 +149,7 @@ export function assertStateTopicInfo(value: unknown): asserts value is StateTopi
 
   const sti = value as unknown as StateTopicInfo;
 
-  new Reference(sti.topicReference);
+  new ActReference(sti.topicReference);
   new Reference(sti.historyAddress);
   new FeedIndex(sti.index);
 }

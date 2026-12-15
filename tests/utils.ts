@@ -2,12 +2,13 @@ import { BatchId, Bee, Bytes, MantarayNode, PrivateKey } from '@ethersphere/bee-
 import * as fs from 'fs';
 import path from 'path';
 
+import { SWARM_ZERO_ADDRESS } from '../src/utils/constants';
+
 import { FileInfo, FileManager } from '@/types';
 import { ReferenceWithHistory, WrappedUploadResult } from '@/types/utils';
-import { SWARM_ZERO_ADDRESS } from '@/utils/constants';
 
 export const BEE_URL = 'http://127.0.0.1:1633';
-export const OTHER_BEE_URL = 'http://127.0.0.1:1733';
+export const OTHER_BEE_URL = 'http://127.0.0.1:1635';
 export const DEFAULT_BATCH_DEPTH = 21;
 export const DEFAULT_BATCH_AMOUNT = '500000000';
 export const DEFAULT_MOCK_SIGNER = new PrivateKey('634fb5a872396d9693e5c9f9d7233cfa93f395c093371017ff44aa9ae6564cdd');
@@ -77,4 +78,19 @@ export async function createWrappedData(bee: Bee, batchId: BatchId, node: Mantar
     reference: wrappedRes.reference.toString(),
     historyRef: wrappedRes.historyAddress.getOrThrow().toString(),
   };
+}
+
+export async function retryOnPropagationDelay<T>(fn: () => Promise<T>, attempts = 5, delayMs = 500): Promise<T> {
+  let lastError: unknown;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await fn();
+    } catch (err: unknown) {
+      lastError = err;
+      if (i < attempts - 1) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+    }
+  }
+  throw lastError;
 }

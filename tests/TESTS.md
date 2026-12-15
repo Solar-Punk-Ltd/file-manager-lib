@@ -13,21 +13,10 @@ and troubleshoot it. It covers both **unit** and **integration** tests (includin
 
 - **Jest** test runner (Node + JSDOM where needed)
 - **Unit tests** mock Swarm internals and focus on _FileManagerBase_ behavior
-- **Integration tests** exercise a real Bee devnode via a `Bee` client and verify ACT, feeds, manifests, versioning,
-  and sharing workflows
+- **Integration tests** exercise a real Bee devnode via a `Bee` client and verify ACT, feeds, manifests, versioning, and
+  sharing workflows
 - Tests run **serially** (`--runInBand`) to avoid shared Bee/port conflicts
 - Coverage supported via `pnpm run test:coverage`
-
-> **⚠️ `test:it` is currently not run in CI.** It still references the `BeeDev` class, which was
-> removed in `@ethersphere/bee-js` v12.2.2, and relies on Bee's `dev` mode, which was removed in
-> Bee `v2.8.1`. It needs to be migrated off both before it can be re-added to CI. Until then, run
-> it locally against your own Bee node.
->
-> **Migration path:** bee-js replaced `BeeDev` with
-> [`@ethersphere/bee-factory`](https://github.com/ethersphere/bee-factory), a local Ethereum Swarm
-> development stack. Install it globally and start it with a pinned Bee version, e.g.
-> `bee-factory start --tag v2.8.4`. Moving `test:it` to bee-factory is the likely way to bring
-> it back into CI.
 
 ---
 
@@ -57,7 +46,7 @@ pnpm run test:coverage
 
 Jest options are configured via `jest.config.ts`. The project’s `package.json` exposes these scripts:
 
-- **`pnpm test`** → `jest --config=jest.config.ts --runInBand --verbose --silent`
+- **`pnpm test`** → `jest --config=jest.config.ts`
 - **`pnpm run test:ut`** → `pnpm run test --selectProjects=unit`
 - **`pnpm run test:it`** → `pnpm run test --selectProjects=integration`
 - **`pnpm run test:coverage`** → `jest --coverage`
@@ -75,8 +64,7 @@ tests/
   │   └─ fileManager.spec.ts
   ├─ integration/
   │   ├─ fileManager.spec.ts
-  │   ├─ testSetupHelpers.ts
-  │   └─ test-node-setup
+  │   └─ setup
   └─ fixtures/
 ```
 
@@ -259,7 +247,7 @@ Key strategies:
 - **ACT unwrap (404/500) or permission errors**  
   Check you are passing **both** `actPublisher` and `actHistoryAddress` from the same context as the uploader.
 - **CORS or port issues**  
-  Ensure you dont have an existing bee node running on ports 1633 or 1733
+  Ensure you dont have an existing bee node running on ports 1633 and 1635
 - **Empty manifest or upload 400**  
   Ensure source directories are non-empty and readable; verify permissions.
 - **Version assertions fail**  

@@ -7,7 +7,7 @@ module.exports = {
   },
   moduleFileExtensions: ['ts', 'js'],
   testPathIgnorePatterns: ['/node_modules/'],
-  transformIgnorePatterns: ['node_modules/(?!(std-env|cafe-utility|bee-js)/)'],
+  transformIgnorePatterns: ['node_modules/(?!(std-env|cafe-utility|bee-js|core-sdk)/)'],
   testTimeout: 5 * 60 * 1000,
   globals: {
     window: {},
@@ -30,7 +30,7 @@ module.exports = {
       transform: {
         '^.+\\.tsx?$': 'ts-jest',
       },
-      transformIgnorePatterns: ['node_modules/(?!(std-env|cafe-utility|bee-js)/)'],
+      transformIgnorePatterns: ['node_modules/(?!(std-env|cafe-utility|bee-js|core-sdk)/)'],
       moduleNameMapper: {
         '^@/(.*)$': '<rootDir>/src/$1',
       },
@@ -43,13 +43,13 @@ module.exports = {
       transform: {
         '^.+\\.tsx?$': 'ts-jest',
       },
-      transformIgnorePatterns: ['node_modules/(?!(std-env|cafe-utility|bee-js)/)'],
+      transformIgnorePatterns: ['node_modules/(?!(std-env|cafe-utility|bee-js|core-sdk)/)'],
       moduleNameMapper: {
         '^@/(.*)$': '<rootDir>/src/$1',
       },
       testMatch: ['<rootDir>/tests/integration/**/*.spec.ts'],
-      globalSetup: '<rootDir>/tests/integration/test-node-setup/jestSetup.ts',
-      globalTeardown: '<rootDir>/tests/integration/test-node-setup/jestTeardown.ts',
+      globalSetup: '<rootDir>/tests/integration/setup/jestSetup.ts',
+      globalTeardown: '<rootDir>/tests/integration/setup/jestTeardown.ts',
     },
   ],
 };

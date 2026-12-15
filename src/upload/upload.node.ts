@@ -1,9 +1,11 @@
 import {
+  ActReference,
   BatchId,
   Bee,
   BeeRequestOptions,
   CollectionUploadOptions,
   FileUploadOptions,
+  Reference,
   UploadResult,
 } from '@ethersphere/bee-js';
 
@@ -17,23 +19,24 @@ async function uploadNode(
   nodeOptions: NodeUploadOptions,
   uploadOptions?: FileUploadOptions | CollectionUploadOptions,
   requestOptions?: BeeRequestOptions,
-): Promise<UploadResult> {
+): Promise<UploadResult<ActReference>> {
+  const plainUploadOptions = { ...uploadOptions, act: false, actHistoryAddress: undefined };
   const uploadFilesRes = await uploadFileOrDirectory(
     bee,
     new BatchId(batchId),
     nodeOptions.path,
-    { ...uploadOptions, act: false },
+    plainUploadOptions,
     requestOptions,
   );
 
-  let uploadPreviewRes: UploadResult | undefined;
+  let uploadPreviewRes: UploadResult<Reference | ActReference> | undefined;
 
   if (nodeOptions.previewPath) {
     uploadPreviewRes = await uploadFileOrDirectory(
       bee,
       new BatchId(batchId),
       nodeOptions.previewPath,
-      { ...uploadOptions, act: false },
+      plainUploadOptions,
       requestOptions,
     );
   }
@@ -52,7 +55,7 @@ async function uploadFileOrDirectory(
   resolvedPath: string,
   uploadOptions?: CollectionUploadOptions | FileUploadOptions,
   requestOptions?: BeeRequestOptions,
-): Promise<UploadResult> {
+): Promise<UploadResult<Reference | ActReference>> {
   const { isDir } = await import('../utils/fs/fs.node');
   const isPathDir = await isDir(resolvedPath);
 
@@ -69,7 +72,7 @@ async function uploadFile(
   resolvedPath: string,
   uploadOptions?: FileUploadOptions,
   requestOptions?: BeeRequestOptions,
-): Promise<UploadResult> {
+): Promise<UploadResult<Reference | ActReference>> {
   try {
     const { readFile } = await import('../utils/fs/fs.node');
     const { data, name, contentType } = await readFile(resolvedPath);
@@ -96,7 +99,7 @@ async function uploadDirectory(
   resolvedPath: string,
   uploadOptions?: CollectionUploadOptions,
   requestOptions?: BeeRequestOptions,
-): Promise<UploadResult> {
+): Promise<UploadResult<Reference | ActReference>> {
   try {
     return await bee.collection.uploadFromDirectory(batchId, resolvedPath, uploadOptions, requestOptions);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

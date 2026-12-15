@@ -1,4 +1,5 @@
 import {
+  ActReference,
   BatchId,
   Bee,
   Bytes,
@@ -26,9 +27,10 @@ import {
   OTHER_BEE_URL,
   OTHER_MOCK_SIGNER,
   readFilesOrDirectory,
+  retryOnPropagationDelay,
 } from '../utils';
 
-import { ensureUniqueSignerWithStamp } from './testSetupHelpers';
+import { buyStampSerialized, ensureUniqueSignerWithStamp, waitForFeedHead } from './setup/utils';
 
 import { FileManagerBase } from '@/fileManager';
 import { DriveInfo, FileInfo, FileStatus } from '@/types';
@@ -44,7 +46,7 @@ import {
   StampError,
 } from '@/utils';
 import { assertStateTopicInfo } from '@/utils/asserts';
-import { buyStamp, getFeedData } from '@/utils/bee';
+import { getFeedData } from '@/utils/bee';
 import { FEED_INDEX_ZERO, SWARM_ZERO_ADDRESS } from '@/utils/constants';
 
 // TODO: emitter test for all events
@@ -97,17 +99,19 @@ describe('FileManager initialization', () => {
     expect(fileManager.fileInfoList).toEqual([]);
     expect(fileManager.sharedWithMe).toEqual([]);
 
-    const { payload } = await getFeedData(bee, FILEMANAGER_STATE_TOPIC, signer.publicKey().address(), 0n);
-    const feedTopicState = payload.toJSON() as StateTopicInfo;
+    const feedTopicState = await retryOnPropagationDelay(async () => {
+      const { payload } = await getFeedData(bee, FILEMANAGER_STATE_TOPIC, signer.publicKey().address(), 0n);
+      return payload.parsePayloadAsJson() as StateTopicInfo;
+    });
     assertStateTopicInfo(feedTopicState);
-    const topicHex = await bee.data.download(new Reference(feedTopicState.topicReference), {
+    const topicHex = await bee.data.download(new ActReference(feedTopicState.topicReference), {
       actHistoryAddress: new Reference(feedTopicState.historyAddress),
       actPublisher,
     });
     expect(topicHex).not.toEqual(SWARM_ZERO_ADDRESS);
 
     await fileManager.initialize();
-    const reinitTopicHex = await bee.data.download(new Reference(feedTopicState.topicReference), {
+    const reinitTopicHex = await bee.data.download(new ActReference(feedTopicState.topicReference), {
       actHistoryAddress: new Reference(feedTopicState.historyAddress),
       actPublisher,
     });
@@ -117,11 +121,13 @@ describe('FileManager initialization', () => {
   it('should throw an error if someone else than the admin tries to read the admin feed', async () => {
     const otherBee = new Bee(OTHER_BEE_URL, { signer: OTHER_MOCK_SIGNER });
 
-    const { payload } = await getFeedData(bee, FILEMANAGER_STATE_TOPIC, signer.publicKey().address(), 0n);
-    const feedTopicState = payload.toJSON() as StateTopicInfo;
+    const feedTopicState = await retryOnPropagationDelay(async () => {
+      const { payload } = await getFeedData(bee, FILEMANAGER_STATE_TOPIC, signer.publicKey().address(), 0n);
+      return payload.parsePayloadAsJson() as StateTopicInfo;
+    });
 
     try {
-      await bee.data.download(new Reference(feedTopicState.topicReference), {
+      await bee.data.download(new ActReference(feedTopicState.topicReference), {
         actHistoryAddress: new Reference(feedTopicState.historyAddress),
         actPublisher: OTHER_MOCK_SIGNER.publicKey(),
       });
@@ -131,13 +137,13 @@ describe('FileManager initialization', () => {
     }
 
     try {
-      await otherBee.data.download(new Reference(feedTopicState.topicReference), {
+      await otherBee.data.download(new ActReference(feedTopicState.topicReference), {
         actHistoryAddress: new Reference(feedTopicState.historyAddress),
         actPublisher,
       });
     } catch (error) {
       expect(error).toBeInstanceOf(Error);
-      expect((error as Error).stack?.includes('500')).toBeTruthy();
+      expect((error as Error).stack?.includes('404')).toBeTruthy();
     }
   });
 
@@ -153,7 +159,7 @@ describe('FileManager initialization', () => {
     expFileDataArr.push(fileDataArr);
     expFileDataArr.push([exptTestFileData]);
 
-    const batchId = await buyStamp(bee, DEFAULT_BATCH_AMOUNT, DEFAULT_BATCH_DEPTH, 'initstamp');
+    const batchId = await buyStampSerialized(bee, DEFAULT_BATCH_AMOUNT, DEFAULT_BATCH_DEPTH, 'initstamp');
 
     await fileManager.createDrive(batchId, 'initialization', false);
     const tmpDrive = fileManager.driveList.find((d) => d.name === 'initialization');
@@ -238,7 +244,7 @@ describe('FileManager reinitialization', () => {
     const { bee: beeDev, ownerStamp } = await ensureUniqueSignerWithStamp();
     await createInitializedFileManager(beeDev, ownerStamp);
 
-    const originalFn = beeDev.stamp.getAll.bind(beeDev);
+    const originalFn = beeDev.stamp.getAll.bind(beeDev.stamp);
     const spy = jest.spyOn(beeDev.stamp, 'getAll');
 
     spy.mockImplementation(async () => {
@@ -297,7 +303,7 @@ describe('FileManager reinitialization', () => {
     const { bee: beeDev, ownerStamp } = await ensureUniqueSignerWithStamp();
     const fileManager = await createInitializedFileManager(beeDev, ownerStamp);
 
-    const userBatchId = await buyStamp(beeDev, DEFAULT_BATCH_AMOUNT, DEFAULT_BATCH_DEPTH, 'userDrive');
+    const userBatchId = await buyStampSerialized(beeDev, DEFAULT_BATCH_AMOUNT, DEFAULT_BATCH_DEPTH, 'userDrive');
     await fileManager.createDrive(userBatchId, 'User Drive', false);
 
     const drivesBeforeReinit = fileManager.driveList;
@@ -326,9 +332,11 @@ describe('FileManager reinitialization', () => {
     }
 
     for (let i = 0; i < 2; i++) {
-      const freshManager = new FileManagerBase(beeDev);
-      await freshManager.initialize();
-      expect(freshManager.driveList).toHaveLength(initialDriveCount);
+      await retryOnPropagationDelay(async () => {
+        const freshManager = new FileManagerBase(beeDev);
+        await freshManager.initialize();
+        expect(freshManager.driveList).toHaveLength(initialDriveCount);
+      });
     }
   });
 
@@ -338,7 +346,7 @@ describe('FileManager reinitialization', () => {
 
     await fileManager.initialize();
 
-    const newBatchId = await buyStamp(beeDev, DEFAULT_BATCH_AMOUNT, DEFAULT_BATCH_DEPTH, 'afterReinit');
+    const newBatchId = await buyStampSerialized(beeDev, DEFAULT_BATCH_AMOUNT, DEFAULT_BATCH_DEPTH, 'afterReinit');
     await fileManager.createDrive(newBatchId, 'Post Reinit Drive', false);
 
     const drives = fileManager.driveList;
@@ -348,7 +356,7 @@ describe('FileManager reinitialization', () => {
 
   it('should emit correct events during revalidation failure', async () => {
     const { bee: beeDev, ownerStamp } = await ensureUniqueSignerWithStamp();
-    const originalFn = beeDev.stamp.getAll.bind(beeDev);
+    const originalFn = beeDev.stamp.getAll.bind(beeDev.stamp);
     const spy = jest.spyOn(beeDev.stamp, 'getAll');
 
     spy.mockImplementation(async () => {
@@ -367,20 +375,22 @@ describe('FileManager reinitialization', () => {
       return [];
     });
 
-    const events: string[] = [];
+    await retryOnPropagationDelay(async () => {
+      const events: string[] = [];
 
-    const newFileManager = new FileManagerBase(beeDev);
-    newFileManager.emitter.on(FileManagerEvents.STATE_INVALID, () => {
-      events.push('STATE_INVALID');
+      const newFileManager = new FileManagerBase(beeDev);
+      newFileManager.emitter.on(FileManagerEvents.STATE_INVALID, () => {
+        events.push('STATE_INVALID');
+      });
+      newFileManager.emitter.on(FileManagerEvents.INITIALIZED, (success: boolean) => {
+        events.push(`INITIALIZED:${success}`);
+      });
+
+      await newFileManager.initialize();
+
+      expect(events).toContain('STATE_INVALID');
+      expect(events).toContain('INITIALIZED:true');
     });
-    newFileManager.emitter.on(FileManagerEvents.INITIALIZED, (success: boolean) => {
-      events.push(`INITIALIZED:${success}`);
-    });
-
-    await newFileManager.initialize();
-
-    expect(events).toContain('STATE_INVALID');
-    expect(events).toContain('INITIALIZED:true');
 
     spy.mockRestore();
   });
@@ -389,8 +399,8 @@ describe('FileManager reinitialization', () => {
     const { bee: beeDev, ownerStamp } = await ensureUniqueSignerWithStamp();
     const fileManager = await createInitializedFileManager(beeDev, ownerStamp);
 
-    const batch1 = await buyStamp(beeDev, DEFAULT_BATCH_AMOUNT, DEFAULT_BATCH_DEPTH, 'drive1');
-    const batch2 = await buyStamp(beeDev, DEFAULT_BATCH_AMOUNT, DEFAULT_BATCH_DEPTH, 'drive2');
+    const batch1 = await buyStampSerialized(beeDev, DEFAULT_BATCH_AMOUNT, DEFAULT_BATCH_DEPTH, 'drive1');
+    const batch2 = await buyStampSerialized(beeDev, DEFAULT_BATCH_AMOUNT, DEFAULT_BATCH_DEPTH, 'drive2');
 
     await fileManager.createDrive(batch1, 'Drive 1', false);
     await fileManager.createDrive(batch2, 'Drive 2', false);
@@ -439,7 +449,7 @@ describe('FileManager drive handling', () => {
   });
 
   it('should create a drive and retrieve it', async () => {
-    const batchId = await buyStamp(bee, DEFAULT_BATCH_AMOUNT, DEFAULT_BATCH_DEPTH, 'createDriveStamp');
+    const batchId = await buyStampSerialized(bee, DEFAULT_BATCH_AMOUNT, DEFAULT_BATCH_DEPTH, 'createDriveStamp');
 
     await fileManager.createDrive(batchId, 'Test Drive', false);
     const drives = fileManager.driveList;
@@ -499,7 +509,7 @@ describe('FileManager drive handling', () => {
   });
 
   it('should forget a user drive: removes the drive, prunes its files, and persists the change', async () => {
-    const forgetBatchId = await buyStamp(bee, DEFAULT_BATCH_AMOUNT, DEFAULT_BATCH_DEPTH, 'forgetDriveStamp');
+    const forgetBatchId = await buyStampSerialized(bee, DEFAULT_BATCH_AMOUNT, DEFAULT_BATCH_DEPTH, 'forgetDriveStamp');
     await fileManager.createDrive(forgetBatchId, 'Drive to forget', false);
 
     const created = fileManager.driveList.find((d) => d.name === 'Drive to forget');
@@ -584,7 +594,7 @@ describe('FileManager listFiles', () => {
     bee = beeDev;
 
     tempDir = path.join(__dirname, 'tmpIntegrationListFiles');
-    batchId = await buyStamp(bee, DEFAULT_BATCH_AMOUNT, DEFAULT_BATCH_DEPTH, 'listFilesIntegrationStamp');
+    batchId = await buyStampSerialized(bee, DEFAULT_BATCH_AMOUNT, DEFAULT_BATCH_DEPTH, 'listFilesIntegrationStamp');
 
     fileManager = await createInitializedFileManager(bee, ownerStamp);
     actPublisher = (await bee.connectivity.getNodeAddresses()).publicKey;
@@ -641,7 +651,7 @@ describe('FileManager listFiles', () => {
       fileInfo = allFileInfos.find((fi) => fi.name === path.basename(emptyDir));
     } catch (error: any) {
       expect(error).toBeInstanceOf(FileError);
-      expect(error.message).toMatch(/status code 400/);
+      expect(error.message).toMatch(/no files in root directory/);
       fs.rmSync(emptyDir, { recursive: true, force: true });
       return;
     }
@@ -736,7 +746,7 @@ describe('FileManager upload', () => {
     bee = beeDev;
 
     tempUploadDir = path.join(__dirname, 'tmpUploadIntegration');
-    batchId = await buyStamp(bee, DEFAULT_BATCH_AMOUNT, DEFAULT_BATCH_DEPTH, 'uploadIntegrationStamp');
+    batchId = await buyStampSerialized(bee, DEFAULT_BATCH_AMOUNT, DEFAULT_BATCH_DEPTH, 'uploadIntegrationStamp');
     fileManager = await createInitializedFileManager(bee, ownerStamp);
 
     await fileManager.createDrive(batchId, 'upload', false);
@@ -888,6 +898,7 @@ describe('FileManager upload', () => {
     await fileManager.upload(drive, { name: dirName, path: tempUploadDir });
     const original = fileManager.fileInfoList.find((fi) => fi.name === dirName)!;
     expect(original).toBeDefined();
+    await waitForFeedHead(bee, original.topic, original.owner, BigInt(original.version!));
 
     await fileManager.upload(
       drive,
@@ -924,7 +935,7 @@ describe('FileManager download', () => {
     bee = beeDev;
     tempDownloadDir = path.join(__dirname, 'tmpDownloadIntegration');
     signer = newSigner;
-    batchId = await buyStamp(bee, DEFAULT_BATCH_AMOUNT, DEFAULT_BATCH_DEPTH, 'downloadFilesIntegrationStamp');
+    batchId = await buyStampSerialized(bee, DEFAULT_BATCH_AMOUNT, DEFAULT_BATCH_DEPTH, 'downloadFilesIntegrationStamp');
     fileManager = await createInitializedFileManager(bee, ownerStamp);
     actPublisher = (await bee.connectivity.getNodeAddresses()).publicKey;
 
@@ -1026,7 +1037,7 @@ describe('FileManager file operations', () => {
   beforeAll(async () => {
     const { bee: beeDev, ownerStamp } = await ensureUniqueSignerWithStamp();
     bee = beeDev;
-    batchId = await buyStamp(bee, DEFAULT_BATCH_AMOUNT, DEFAULT_BATCH_DEPTH, 'fileOpsIntegration');
+    batchId = await buyStampSerialized(bee, DEFAULT_BATCH_AMOUNT, DEFAULT_BATCH_DEPTH, 'fileOpsIntegration');
     fileManager = await createInitializedFileManager(bee, ownerStamp);
 
     await fileManager.createDrive(batchId, 'fileoperations', false);
@@ -1054,12 +1065,14 @@ describe('FileManager file operations', () => {
     await fileManager.trashFile(initial);
     expect(initial.status).toBe(FileStatus.Trashed);
 
-    const fm2 = new FileManagerBase(bee);
-    await fm2.initialize();
+    await retryOnPropagationDelay(async () => {
+      const fm2 = new FileManagerBase(bee);
+      await fm2.initialize();
 
-    const fi2 = fm2.fileInfoList.find((fi) => fi.name === TEST_NAME)!;
-    expect(fi2.status).toBe(FileStatus.Trashed);
-    expect(BigInt(fi2.version!)).toBe(beforeVersion + 1n);
+      const fi2 = fm2.fileInfoList.find((fi) => fi.name === TEST_NAME)!;
+      expect(fi2.status).toBe(FileStatus.Trashed);
+      expect(BigInt(fi2.version!)).toBe(beforeVersion + 1n);
+    });
   });
 
   it('should recover a previously trashed file', async () => {
@@ -1073,22 +1086,26 @@ describe('FileManager file operations', () => {
 
     await fileManager.recoverFile(testFi);
 
-    const fm2 = new FileManagerBase(bee);
-    await fm2.initialize();
+    await retryOnPropagationDelay(async () => {
+      const fm2 = new FileManagerBase(bee);
+      await fm2.initialize();
 
-    const fi2 = fm2.fileInfoList.find((fi) => fi.name === TEST_NAME)!;
-    expect(fi2.status).toBe(FileStatus.Active);
-    expect(BigInt(fi2.version!)).toBe(beforeVersion + 1n);
+      const fi2 = fm2.fileInfoList.find((fi) => fi.name === TEST_NAME)!;
+      expect(fi2.status).toBe(FileStatus.Active);
+      expect(BigInt(fi2.version!)).toBe(beforeVersion + 1n);
+    });
   });
 
   it('should forget (hard-delete) a file', async () => {
     await fileManager.forgetFile(testFi);
     expect(fileManager.fileInfoList.find((fi) => fi.name === TEST_NAME)).toBeUndefined();
 
-    const fm2 = new FileManagerBase(bee);
-    await fm2.initialize();
+    await retryOnPropagationDelay(async () => {
+      const fm2 = new FileManagerBase(bee);
+      await fm2.initialize();
 
-    expect(fm2.fileInfoList.find((fi) => fi.name === TEST_NAME)).toBeUndefined();
+      expect(fm2.fileInfoList.find((fi) => fi.name === TEST_NAME)).toBeUndefined();
+    });
   });
 
   it('should never duplicate FileInfo entries when trashing/recovering', async () => {
@@ -1113,10 +1130,14 @@ describe('FileManager file operations', () => {
   });
 
   it('fileInfoList should never gain duplicate topics when trash/restoring', async () => {
-    const fm = new FileManagerBase(bee);
-    await fm.initialize();
+    const { fm, fi0 } = await retryOnPropagationDelay(async () => {
+      const freshFm = new FileManagerBase(bee);
+      await freshFm.initialize();
 
-    const fi0 = fm.fileInfoList.find((fi) => fi.name === TEST_NAME)!;
+      const freshFi = freshFm.fileInfoList.find((fi) => fi.name === TEST_NAME);
+      expect(freshFi).toBeDefined();
+      return { fm: freshFm, fi0: freshFi! };
+    });
     const topic = fi0.topic.toString();
     const beforeVer = BigInt(fi0.version!);
 
@@ -1125,11 +1146,13 @@ describe('FileManager file operations', () => {
     }
     await fm.recoverFile(fi0);
 
-    const fm2 = new FileManagerBase(bee);
-    await fm2.initialize();
-    const fi2 = fm2.fileInfoList.find((fi) => fi.topic.toString() === topic)!;
+    await retryOnPropagationDelay(async () => {
+      const fm2 = new FileManagerBase(bee);
+      await fm2.initialize();
+      const fi2 = fm2.fileInfoList.find((fi) => fi.topic.toString() === topic)!;
 
-    expect(BigInt(fi2.version!)).toBe(beforeVer + 2n);
+      expect(BigInt(fi2.version!)).toBe(beforeVer + 2n);
+    });
   });
 });
 
@@ -1156,7 +1179,7 @@ describe('FileManager version control', () => {
     bee = beeDev;
     signer = newSigner;
 
-    batchId = await buyStamp(bee, DEFAULT_BATCH_AMOUNT, DEFAULT_BATCH_DEPTH, 'versioningStamp');
+    batchId = await buyStampSerialized(bee, DEFAULT_BATCH_AMOUNT, DEFAULT_BATCH_DEPTH, 'versioningStamp');
     fileManager = await createInitializedFileManager(bee, ownerStamp);
 
     await fileManager.createDrive(batchId, 'versioncontrol', false);
@@ -1186,6 +1209,7 @@ describe('FileManager version control', () => {
       for (const i of [1, 2, 3]) {
         const fn = path.join(tmpDir, `f${i}.txt`);
         fs.writeFileSync(fn, `v${i}`);
+        await waitForFeedHead(bee, base.topic, base.owner, latestVersion);
         await fileManager.upload(
           drive,
           { name, topic: base.topic.toString(), path: fn },
@@ -1198,6 +1222,7 @@ describe('FileManager version control', () => {
       }
 
       expect(latestVersion).toBe(BigInt(base.version!) + 3n);
+      await waitForFeedHead(bee, base.topic, base.owner, latestVersion);
 
       for (let i = 0n; i < latestVersion; i++) {
         const fi = await fileManager.getVersion(base, FeedIndex.fromBigInt(i));
@@ -1265,6 +1290,7 @@ describe('FileManager version control', () => {
       const hist0 = v0Fi.file.historyRef;
 
       fs.writeFileSync(filePath, 'Version 1 content');
+      await waitForFeedHead(bee, topic, v0Fi.owner, 0n);
       await fileManager.upload(
         drive,
         { name: NAME, topic: topic, path: filePath },
@@ -1273,6 +1299,7 @@ describe('FileManager version control', () => {
         },
       );
 
+      await waitForFeedHead(bee, topic, v0Fi.owner, 1n);
       const countAfterV1 = await getFeedData(bee, new Topic(v0Fi.topic), signer.publicKey().address().toString());
       const latestFi = await fileManager.getVersion(v0Fi, countAfterV1.feedIndex);
       fs.writeFileSync(filePath, 'Version 2 content');
@@ -1284,6 +1311,7 @@ describe('FileManager version control', () => {
         },
       );
 
+      await waitForFeedHead(bee, topic, v0Fi.owner, 2n);
       const count = await getFeedData(bee, new Topic(v0Fi.topic), signer.publicKey().address().toString());
       expect(count.feedIndexNext.toBigInt()).toBeGreaterThanOrEqual(3n);
 
@@ -1312,6 +1340,7 @@ describe('FileManager version control', () => {
       const firstRef = base.file.reference;
 
       fs.writeFileSync(tmp, 'second');
+      await waitForFeedHead(bee, base.topic, base.owner, initialVersion);
       await fileManager.upload(
         drive,
         { name: base.name, topic: base.topic.toString(), path: tmp },
@@ -1320,7 +1349,9 @@ describe('FileManager version control', () => {
         },
       );
 
+      await waitForFeedHead(bee, base.topic, base.owner, initialVersion + 1n);
       await fileManager.restoreVersion(base);
+      await waitForFeedHead(bee, base.topic, base.owner, initialVersion + 2n);
 
       const { feedIndex: current } = await getFeedData(
         bee,
@@ -1428,7 +1459,7 @@ describe('FileManager End-to-End User Workflow', () => {
     fs.mkdirSync(tempBaseDir, { recursive: true });
     actPublisher = (await bee.connectivity.getNodeAddresses()).publicKey;
 
-    batchId = await buyStamp(bee, DEFAULT_BATCH_AMOUNT, DEFAULT_BATCH_DEPTH, 'e2eStamp');
+    batchId = await buyStampSerialized(bee, DEFAULT_BATCH_AMOUNT, DEFAULT_BATCH_DEPTH, 'e2eStamp');
     await fileManager.createDrive(batchId, 'e2e', false);
     const tmpDrive = fileManager.driveList.find((d) => d.name === 'e2e');
     expect(tmpDrive).toBeDefined();
@@ -1603,7 +1634,7 @@ describe('FileManager AbortController', () => {
     fileManager = await createInitializedFileManager(bee, ownerStamp);
 
     // Create a test drive
-    batchId = await buyStamp(bee, DEFAULT_BATCH_AMOUNT, DEFAULT_BATCH_DEPTH, 'abortControllerStamp');
+    batchId = await buyStampSerialized(bee, DEFAULT_BATCH_AMOUNT, DEFAULT_BATCH_DEPTH, 'abortControllerStamp');
     await fileManager.createDrive(batchId, 'abort-test', false);
     const tmpDrive = fileManager.driveList.find((d) => d.name === 'abort-test');
     expect(tmpDrive).toBeDefined();

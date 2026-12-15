@@ -1,6 +1,6 @@
 {
   "name": "@solarpunkltd/file-manager-lib",
-  "version": "1.1.1",
+  "version": "1.2.1",
   "description": "A file manager for storing and handling data on Swarm.",
   "main": "dist/cjs/index.js",
   "module": "dist/esm/index.js",
@@ -14,21 +14,20 @@
     "./package.json": "./package.json"
   },
   "scripts": {
+    "prepare": "husky",
     "prepublishOnly": "pnpm run build",
     "build": "rimraf dist && pnpm run build:types && pnpm run build:cjs && pnpm run build:esm",
     "build:cjs": "tsc -p tsconfig.cjs.json",
     "build:esm": "tsc -p tsconfig.esm.json",
     "build:types": "tsc --emitDeclarationOnly --declaration --outDir dist/types",
-    "test": "jest --config=jest.config.ts --runInBand --verbose --silent",
-    "test:keep": "cross-env KEEP_BEE_DIRS=true pnpm run test",
-    "test:ut": "cross-env KEEP_BEE_DIRS=true pnpm run test --selectProjects=unit",
-    "test:it": "cross-env KEEP_BEE_DIRS=true pnpm run test --selectProjects=integration",
+    "test": "jest --config=jest.config.ts --silent",
+    "test:ut": "pnpm run test --selectProjects=unit --maxWorkers=4 --verbose",
+    "test:it": "pnpm run test --selectProjects=integration --maxWorkers=2 --verbose",
     "test:coverage": "jest --coverage",
     "lint": "eslint . --report-unused-disable-directives --no-cache --max-warnings=5",
     "lint:fix": "pnpm run lint --fix",
     "check:types": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.cjs.json --noEmit && tsc -p tsconfig.esm.json --noEmit",
-    "depcheck": "depcheck .",
-    "init:husky": "pnpm husky install"
+    "depcheck": "depcheck ."
   },
   "files": [
     "dist"
@@ -51,7 +50,7 @@
   "homepage": "https://github.com/Solar-Punk-Ltd/file-manager-lib",
   "license": "Apache-2.0",
   "dependencies": {
-    "@ethersphere/bee-js": "^13.0.0",
+    "@ethersphere/bee-js": "^14.0.0",
     "cafe-utility": "^33.7.0",
     "std-env": "^3.10.0"
   },
@@ -59,13 +58,13 @@
     "@commitlint/cli": "^20.4.1",
     "@commitlint/config-conventional": "^20.4.1",
     "@eslint/js": "^9.39.2",
+    "@ethersphere/bee-factory": "1.2.0",
     "@types/event-emitter": "^0.3.5",
     "@types/fs-extra": "^11.0.4",
     "@types/jest": "^30.0.0",
     "@types/node": "^25.1.0",
     "@typescript-eslint/eslint-plugin": "^8.54.0",
     "@typescript-eslint/parser": "^8.54.0",
-    "cross-env": "^10.1.0",
     "depcheck": "^1.4.7",
     "eslint": "^9.39.2",
     "eslint-config-prettier": "^10.1.8",
@@ -86,8 +85,7 @@
   },
   "engines": {
     "node": ">=22.0.0",
-    "npm": ">=11.0.0",
-    "pnpm": ">=11.0.0",
-    "bee": ">=2.8.1"
-  }
+    "bee": ">=2.8.4"
+  },
+  "packageManager": "pnpm@12.3.4"
 }

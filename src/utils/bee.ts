@@ -1,4 +1,5 @@
 import {
+  ActReference,
   BatchId,
   Bee,
   BeeRequestOptions,
@@ -50,27 +51,9 @@ export async function getFeedData(
   }
 }
 
-export async function buyStamp(
-  bee: Bee,
-  amount: string | bigint,
-  depth: number,
-  label?: string,
-  requestOptions?: BeeRequestOptions,
-): Promise<BatchId> {
-  const stamp = (await bee.stamp.getAll(requestOptions)).find((b) => b.label === label);
-  if (stamp && stamp.usable) {
-    return stamp.batchID;
-  }
-
-  return await bee.stamp.create(amount, depth, {
-    waitForUsable: true,
-    label,
-  });
-}
-
 export async function getWrappedData(
   bee: Bee,
-  ref: string | Reference,
+  ref: string | Reference | ActReference,
   actPublisher: string | PublicKey,
   actHistoryAddress: string | Reference,
   options?: DownloadOptions,
@@ -82,7 +65,7 @@ export async function getWrappedData(
       { ...options, actPublisher, actHistoryAddress },
       requestOptions,
     );
-    const wrappedResult = rawData.toJSON() as WrappedUploadResult;
+    const wrappedResult = rawData.parsePayloadAsJson() as WrappedUploadResult;
     assertWrappedUploadResult(wrappedResult);
     return wrappedResult;
   } catch (error) {
