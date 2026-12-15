@@ -19,9 +19,15 @@ and troubleshoot it. It covers both **unit** and **integration** tests (includin
 - Coverage supported via `pnpm run test:coverage`
 
 > **⚠️ `test:it` is currently not run in CI.** It still references the `BeeDev` class, which was
-> removed in `@ethersphere/bee-js` v13, and relies on Bee's `dev` mode, deprecated as of Bee
-> `v2.8.2` / bee-js `v13.0.0`. It needs to be migrated off both before it can be re-added to CI —
-> until then, run it locally against your own Bee node.
+> removed in `@ethersphere/bee-js` v12.2.2, and relies on Bee's `dev` mode, which was removed in
+> Bee `v2.8.1`. It needs to be migrated off both before it can be re-added to CI. Until then, run
+> it locally against your own Bee node.
+>
+> **Migration path:** bee-js replaced `BeeDev` with
+> [`@ethersphere/bee-factory`](https://github.com/ethersphere/bee-factory), a local Ethereum Swarm
+> development stack. Install it globally and start it with a pinned Bee version, e.g.
+> `bee-factory start --tag v2.8.4`. Moving `test:it` to bee-factory is the likely way to bring
+> it back into CI.
 
 ---
 
