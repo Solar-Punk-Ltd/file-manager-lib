@@ -1,12 +1,12 @@
 {
   "ignores": [
     "@commitlint/*",
-    "cross-env",
     "rimraf",
     "ts-node",
     "@types/*",
     "@babel/*",
     "eslint*",
+    "@ethersphere/bee-factory",
     "@eslint/*",
     "ts-jest",
     "husky"

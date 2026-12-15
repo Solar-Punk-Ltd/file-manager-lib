@@ -20,11 +20,12 @@ async function uploadNode(
   uploadOptions?: FileUploadOptions | CollectionUploadOptions,
   requestOptions?: BeeRequestOptions,
 ): Promise<UploadResult<ActReference>> {
+  const plainUploadOptions = { ...uploadOptions, act: false, actHistoryAddress: undefined };
   const uploadFilesRes = await uploadFileOrDirectory(
     bee,
     new BatchId(batchId),
     nodeOptions.path,
-    { ...uploadOptions, act: false },
+    plainUploadOptions,
     requestOptions,
   );
 
@@ -35,7 +36,7 @@ async function uploadNode(
       bee,
       new BatchId(batchId),
       nodeOptions.previewPath,
-      { ...uploadOptions, act: false },
+      plainUploadOptions,
       requestOptions,
     );
   }

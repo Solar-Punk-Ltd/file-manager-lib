@@ -51,24 +51,6 @@ export async function getFeedData(
   }
 }
 
-export async function buyStamp(
-  bee: Bee,
-  amount: string | bigint,
-  depth: number,
-  label?: string,
-  requestOptions?: BeeRequestOptions,
-): Promise<BatchId> {
-  const stamp = (await bee.stamp.getAll(requestOptions)).find((b) => b.label === label);
-  if (stamp && stamp.usable) {
-    return stamp.batchID;
-  }
-
-  return await bee.stamp.create(amount, depth, {
-    waitForUsable: true,
-    label,
-  });
-}
-
 export async function getWrappedData(
   bee: Bee,
   ref: string | Reference | ActReference,
